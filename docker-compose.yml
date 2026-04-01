@@ -1,0 +1,182 @@
+version: '3.8'
+
+services:
+  # ==================== Service A (入口服务) ====================
+  service-a:
+    build:
+      context: ./services/a
+      dockerfile: Dockerfile
+    container_name: service-a
+    environment:
+      - SERVICE_NAME=a
+      - SERVICE_PORT=8001
+      - INSTANCE_ID=a-1
+      - REGION=cn-shanghai
+      - SERVICE_B_1=http://service-b-1:8002
+      - SERVICE_B_2=http://service-b-2:8003
+      - SERVICE_B_3=http://service-b-3:8004
+    ports:
+      - "8001:8001"
+    networks:
+      - aiops-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ==================== Service B (业务服务 - 3 个实例) ====================
+  service-b-1:
+    build:
+      context: ./services/b
+      dockerfile: Dockerfile
+    container_name: service-b-1
+    environment:
+      - SERVICE_NAME=b
+      - SERVICE_PORT=8002
+      - INSTANCE_ID=b-1
+      - REGION=cn-shanghai
+      - SERVICE_C=http://service-c:8005
+    ports:
+      - "8002:8002"
+    networks:
+      - aiops-network
+    restart: unless-stopped
+    depends_on:
+      - service-c
+
+  service-b-2:
+    build:
+      context: ./services/b
+      dockerfile: Dockerfile
+    container_name: service-b-2
+    environment:
+      - SERVICE_NAME=b
+      - SERVICE_PORT=8003
+      - INSTANCE_ID=b-2
+      - REGION=cn-shanghai
+      - SERVICE_C=http://service-c:8005
+    ports:
+      - "8003:8003"
+    networks:
+      - aiops-network
+    restart: unless-stopped
+    depends_on:
+      - service-c
+
+  service-b-3:
+    build:
+      context: ./services/b
+      dockerfile: Dockerfile
+    container_name: service-b-3
+    environment:
+      - SERVICE_NAME=b
+      - SERVICE_PORT=8004
+      - INSTANCE_ID=b-3
+      - REGION=cn-shanghai
+      - SERVICE_C=http://service-c:8005
+    ports:
+      - "8004:8004"
+    networks:
+      - aiops-network
+    restart: unless-stopped
+    depends_on:
+      - service-c
+
+  # ==================== Service C (数据服务) ====================
+  service-c:
+    build:
+      context: ./services/c
+      dockerfile: Dockerfile
+    container_name: service-c
+    environment:
+      - SERVICE_NAME=c
+      - SERVICE_PORT=8005
+      - INSTANCE_ID=c-1
+      - REGION=cn-shanghai
+      - SERVICE_D=http://service-d:8006
+    ports:
+      - "8005:8005"
+    networks:
+      - aiops-network
+    restart: unless-stopped
+    depends_on:
+      - service-d
+
+  # ==================== Service D (存储服务 - 链路终点) ====================
+  service-d:
+    build:
+      context: ./services/d
+      dockerfile: Dockerfile
+    container_name: service-d
+    environment:
+      - SERVICE_NAME=d
+      - SERVICE_PORT=8006
+      - INSTANCE_ID=d-1
+      - REGION=cn-shanghai
+    ports:
+      - "8006:8006"
+    networks:
+      - aiops-network
+    restart: unless-stopped
+
+  # ==================== Prometheus (监控指标采集) ====================
+  prometheus:
+    image: prom/prometheus:v2.49.1
+    container_name: prometheus
+    volumes:
+      - ./monitor/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./monitor/alert_rules.yml:/etc/prometheus/alert_rules.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+      - '--web.enable-lifecycle'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    ports:
+      - "9090:9090"
+    networks:
+      - aiops-network
+    restart: unless-stopped
+    depends_on:
+      - service-a
+      - service-b-1
+      - service-b-2
+      - service-b-3
+      - service-c
+      - service-d
+
+  # ==================== Grafana (可视化面板) ====================
+  grafana:
+    image: grafana/grafana:10.2.3
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_INSTALL_PLUGINS=grafana-piechart-panel
+    volumes:
+      - ./grafana/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    networks:
+      - aiops-network
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+
+networks:
+  aiops-network:
+    driver: bridge
+    name: aiops-network
+
+volumes:
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local

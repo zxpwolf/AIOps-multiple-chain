@@ -1,0 +1,72 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    monitor: 'aiops-multiple-chain'
+    region: 'cn-shanghai'
+
+# 告警规则
+rule_files:
+  - "alert_rules.yml"
+
+# 告警管理器
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# 抓取配置
+scrape_configs:
+  # Prometheus 自监控
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          service: 'prometheus'
+          instance: 'prometheus'
+
+  # Service A - 入口服务
+  - job_name: 'service-a'
+    static_configs:
+      - targets: ['service-a:8001']
+        labels:
+          service: 'a'
+          instance: 'a-1'
+          layer: 'entry'
+
+  # Service B - 业务服务 (3 个实例)
+  - job_name: 'service-b'
+    static_configs:
+      - targets: ['service-b-1:8002']
+        labels:
+          service: 'b'
+          instance: 'b-1'
+          layer: 'business'
+      - targets: ['service-b-2:8003']
+        labels:
+          service: 'b'
+          instance: 'b-2'
+          layer: 'business'
+      - targets: ['service-b-3:8004']
+        labels:
+          service: 'b'
+          instance: 'b-3'
+          layer: 'business'
+
+  # Service C - 数据服务
+  - job_name: 'service-c'
+    static_configs:
+      - targets: ['service-c:8005']
+        labels:
+          service: 'c'
+          instance: 'c-1'
+          layer: 'data'
+
+  # Service D - 存储服务
+  - job_name: 'service-d'
+    static_configs:
+      - targets: ['service-d:8006']
+        labels:
+          service: 'd'
+          instance: 'd-1'
+          layer: 'storage'

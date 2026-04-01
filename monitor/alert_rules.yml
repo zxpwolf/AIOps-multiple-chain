@@ -1,0 +1,105 @@
+groups:
+  - name: service_alerts
+    interval: 30s
+    rules:
+      # ==================== CPU 告警 ====================
+      - alert: HighCPUUsage
+        expr: cpu_usage_percent > 80
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "高 CPU 使用率 - {{ $labels.instance }}"
+          description: "服务 {{ $labels.service }} 实例 {{ $labels.instance }} 的 CPU 使用率为 {{ $value }}%，持续 2 分钟超过 80% 阈值"
+
+      - alert: CriticalCPUUsage
+        expr: cpu_usage_percent > 95
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "严重 CPU 使用率 - {{ $labels.instance }}"
+          description: "服务 {{ $labels.service }} 实例 {{ $labels.instance }} 的 CPU 使用率为 {{ $value }}%，持续 1 分钟超过 95% 阈值"
+
+      # ==================== 内存告警 ====================
+      - alert: HighMemoryUsage
+        expr: (memory_usage_bytes / 1073741824) > 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "高内存使用 - {{ $labels.instance }}"
+          description: "服务 {{ $labels.service }} 实例 {{ $labels.instance }} 的内存使用超过 1GB"
+
+      # ==================== 延迟告警 ====================
+      - alert: HighRequestLatency
+        expr: histogram_quantile(0.95, rate(request_duration_seconds_bucket[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "高请求延迟 - {{ $labels.instance }}"
+          description: "服务 {{ $labels.service }} 实例 {{ $labels.instance }} 的 P95 延迟为 {{ $value }}s，持续 5 分钟超过 1s"
+
+      - alert: CriticalRequestLatency
+        expr: histogram_quantile(0.95, rate(request_duration_seconds_bucket[5m])) > 3
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "严重请求延迟 - {{ $labels.instance }}"
+          description: "服务 {{ $labels.service }} 实例 {{ $labels.instance }} 的 P95 延迟为 {{ $value }}s，持续 2 分钟超过 3s"
+
+      # ==================== 错误率告警 ====================
+      - alert: HighErrorRate
+        expr: sum(rate(error_total[5m])) by (service, instance) / sum(rate(request_total[5m])) by (service, instance) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "高错误率 - {{ $labels.instance }}"
+          description: "服务 {{ $labels.service }} 实例 {{ $labels.instance }} 的错误率为 {{ $value | humanizePercentage }},持续 5 分钟超过 5%"
+
+      - alert: CriticalErrorRate
+        expr: sum(rate(error_total[5m])) by (service, instance) / sum(rate(request_total[5m])) by (service, instance) > 0.1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "严重错误率 - {{ $labels.instance }}"
+          description: "服务 {{ $labels.service }} 实例 {{ $labels.instance }} 的错误率为 {{ $value | humanizePercentage }},持续 2 分钟超过 10%"
+
+      # ==================== 故障注入告警 ====================
+      - alert: FaultInjected
+        expr: fault_injected == 1
+        for: 1m
+        labels:
+          severity: info
+        annotations:
+          summary: "故障已注入 - {{ $labels.instance }}"
+          description: "服务 {{ $labels.service }} 实例 {{ $labels.instance }} 已注入 {{ $labels.fault_type }} 故障"
+
+      # ==================== 服务不可用告警 ====================
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "服务不可用 - {{ $labels.instance }}"
+          description: "服务 {{ $labels.service }} 实例 {{ $labels.instance }} 已下线超过 1 分钟"
+
+      # ==================== 链路根因分析告警 ====================
+      - alert: RootCauseDetected
+        expr: |
+          (cpu_usage_percent{service="b"} > 80) and
+          (cpu_usage_percent{service="a"} < 50) and
+          (cpu_usage_percent{service="c"} < 50) and
+          (cpu_usage_percent{service="d"} < 50)
+        for: 3m
+        labels:
+          severity: critical
+          root_cause: "service-b"
+        annotations:
+          summary: "根因定位：B 层服务 CPU 异常"
+          description: "检测到 B 层服务 CPU 使用率异常升高，而其他服务正常。根因可能在 B 层服务。"
